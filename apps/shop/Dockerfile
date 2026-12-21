@@ -1,5 +1,3 @@
-ARG APP=customer
-
 FROM node:22-bookworm-slim AS base
 WORKDIR /app
 RUN corepack enable
@@ -21,24 +19,14 @@ RUN pnpm install --frozen-lockfile --ignore-scripts
 
 
 FROM base AS build
-ARG APP
 ENV NODE_ENV=production
 ENV NEXT_PUBLIC_STORAGE_ORIGIN=""
-COPY --from=deps /app/node_modules ./node_modules
-COPY --from=deps /app/apps/landing/node_modules apps/landing/node_modules
-COPY --from=deps /app/apps/customer/node_modules apps/customer/node_modules
-COPY --from=deps /app/apps/shop/node_modules apps/shop/node_modules
-COPY --from=deps /app/apps/backoffice/node_modules apps/backoffice/node_modules
-COPY --from=deps /app/packages/ui/node_modules packages/ui/node_modules
-COPY --from=deps /app/packages/api-client/node_modules packages/api-client/node_modules
-COPY --from=deps /app/packages/auth/node_modules packages/auth/node_modules
-COPY --from=deps /app/packages/config/node_modules packages/config/node_modules
+COPY --from=deps /app ./
 COPY . .
-RUN pnpm turbo run build --filter=@printloop/${APP}
+RUN pnpm turbo run build --filter=@printloop/shop
 
 
 FROM node:22-bookworm-slim AS runner
-ARG APP
 WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -51,11 +39,10 @@ ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
-ENV APP_NAME=${APP}
 
-COPY --from=build --chown=nextjs:nextjs /app/apps/${APP}/.next/standalone ./
-COPY --from=build --chown=nextjs:nextjs /app/apps/${APP}/.next/static ./apps/${APP}/.next/static
-COPY --from=build --chown=nextjs:nextjs /app/apps/${APP}/public ./apps/${APP}/public
+COPY --from=build --chown=nextjs:nextjs /app/apps/shop/.next/standalone ./
+COPY --from=build --chown=nextjs:nextjs /app/apps/shop/.next/static ./apps/shop/.next/static
+COPY --from=build --chown=nextjs:nextjs /app/apps/shop/public ./apps/shop/public
 
 USER nextjs
 EXPOSE 3000
@@ -64,4 +51,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+ (process.env.PORT||3000)).then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"
 
 ENTRYPOINT ["/usr/bin/tini", "--"]
-CMD ["sh", "-c", "node apps/${APP_NAME}/server.js"]
+CMD ["node", "apps/shop/server.js"]
